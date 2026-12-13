@@ -50,20 +50,45 @@ No dependencies required. The chart installs:
 - Kubernetes cluster with RBAC enabled
 - Helm 3.x
 
+### Install from the Helm repository (recommended)
+
+```bash
+helm repo add krar https://slash-mnt.github.io/helm-krar
+helm repo update
+
+helm upgrade --install krar krar/krar --namespace krar --create-namespace
+```
+
+### Install from the OCI registry
+
+```bash
+helm upgrade --install krar oci://ghcr.io/slash-mnt/charts/krar --namespace krar --create-namespace
+```
+
+### Install with custom values
+
+```bash
+helm show values krar/krar > my-values.yaml
+
+helm upgrade --install krar krar/krar --namespace krar --create-namespace -f my-values.yaml
+```
+
 ### Install from a local clone
 
 ```bash
 git clone https://github.com/slash-mnt/helm-krar.git
 cd helm-krar
 
-helm upgrade --install krar ./   --namespace krar   --create-namespace
+helm upgrade --install krar ./ --namespace krar --create-namespace
 ```
 
-### Install with custom values
+### Versions
 
-```bash
-helm upgrade --install krar ./   --namespace krar   --create-namespace   -f values.yaml
-```
+| Chart version | krar version (default image tag) |
+|---------------|----------------------------------|
+| 0.2.0         | 2.0.1                            |
+
+The krar version can be overridden with `--set image.tag=<version>`.
 
 ## How to mark resources for automatic rollout
 
@@ -126,7 +151,8 @@ For more information, please see [**`slash-mnt/awesome-oci-images/tree/main/krar
 ### Upgrade
 
 ```bash
-helm upgrade krar ./ --namespace krar -f values.yaml
+helm repo update
+helm upgrade krar krar/krar --namespace krar -f my-values.yaml
 ```
 
 ### Uninstall
@@ -134,6 +160,13 @@ helm upgrade krar ./ --namespace krar -f values.yaml
 ```bash
 helm uninstall krar --namespace krar
 ```
+
+## Releasing a new chart version
+
+1. Change the chart (and/or `image.tag` + `appVersion` in `values.yaml` / `Chart.yaml`).
+2. Bump `version` in `Chart.yaml`.
+3. Merge into `main`: the `Release chart` workflow packages the chart, creates the `krar-<version>` GitHub release,
+   updates the Helm repository index on the `gh-pages` branch and pushes the chart to `oci://ghcr.io/slash-mnt/charts`.
 
 ## License
 

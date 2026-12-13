@@ -1,19 +1,25 @@
 apiVersion: v2
 name: krar
 description: Kubernetes Resources Auto Rollout is a Helm chart for Kubernetes for refreshing images using floating tags on selected resources.
-
-# A chart can be either an 'application' or a 'library' chart.
-#
-# Application charts are a collection of templates that can be packaged into versioned archives
-# to be deployed.
-#
-# Library charts provide useful utilities or functions for the chart developer. They're included as
-# a dependency of application charts to inject those utilities and functions into the rendering
-# pipeline. Library charts do not define any templates and therefore cannot be deployed.
 type: application
 
-# This is the chart version. This version number should be incremented each time you make changes
-# to the chart and its templates, including the app version.
-# Versions are expected to follow Semantic Versioning (https://semver.org/)
-version: 0.1.0
+# Chart version: increment it on every change to the chart (Semantic Versioning).
+# Each new version pushed to `main` is automatically released and published.
+version: 0.2.0
 
+# Version of krar deployed by default.
+appVersion: "2.0.1"
+
+home: https://github.com/slash-mnt/helm-krar
+icon: https://raw.githubusercontent.com/slash-mnt/helm-krar/main/assets/logo-small.png
+sources:
+  - https://github.com/slash-mnt/helm-krar
+  - https://github.com/slash-mnt/awesome-oci-images/tree/main/krar
+keywords:
+  - rollout
+  - restart
+  - floating-tags
+  - cronjob
+maintainers:
+  - name: SLASH MNT
+    url: https://github.com/slash-mnt

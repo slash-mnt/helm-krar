@@ -1,0 +1,107 @@
+name: Release chart
+
+# Publishes the chart each time a new chart version (Chart.yaml `version`) lands on main:
+#   - as a GitHub Release asset (krar-<version>.tgz)
+#   - in the Helm repository served by GitHub Pages: https://slash-mnt.github.io/helm-krar
+#   - as an OCI artifact: oci://ghcr.io/slash-mnt/charts/krar
+# A version that has already been released is skipped.
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  REPO_URL: https://slash-mnt.github.io/helm-krar
+  OCI_REPO: oci://ghcr.io/${{ github.repository_owner }}/charts
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: azure/setup-helm@v4
+
+      - name: Read chart metadata
+        id: chart
+        run: |
+          name=$(yq '.name' Chart.yaml)
+          version=$(yq '.version' Chart.yaml)
+          tag="${name}-${version}"
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/${tag}" > /dev/null; then
+            echo "Chart ${tag} has already been released, nothing to do."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Lint and package
+        if: steps.chart.outputs.exists == 'false'
+        run: |
+          helm lint --strict .
+          mkdir -p .release
+          helm package . --destination .release
+
+      - name: Create GitHub release
+        if: steps.chart.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.chart.outputs.tag }}" \
+            ".release/${{ steps.chart.outputs.tag }}.tgz" \
+            --target "${GITHUB_SHA}" \
+            --title "${{ steps.chart.outputs.tag }}" \
+            --notes "Helm chart ${{ steps.chart.outputs.name }} ${{ steps.chart.outputs.version }} (krar $(yq '.appVersion' Chart.yaml))."
+
+      - name: Push to GHCR (OCI)
+        if: steps.chart.outputs.exists == 'false'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io --username "${{ github.actor }}" --password-stdin
+          helm push ".release/${{ steps.chart.outputs.tag }}.tgz" "${OCI_REPO}"
+
+      - name: Update Helm repository index (gh-pages)
+        if: steps.chart.outputs.exists == 'false'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git ls-remote --exit-code --heads origin gh-pages > /dev/null; then
+            git fetch origin gh-pages
+            git worktree add pages origin/gh-pages
+            git -C pages checkout -B gh-pages
+          else
+            git worktree add --detach pages
+            git -C pages checkout --orphan gh-pages
+            git -C pages rm -rf --quiet .
+          fi
+
+          merge_args=()
+          if [ -f pages/index.yaml ]; then
+            merge_args=(--merge pages/index.yaml)
+          fi
+          helm repo index .release \
+            --url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${{ steps.chart.outputs.tag }}" \
+            "${merge_args[@]}"
+
+          cp .release/index.yaml pages/index.yaml
+          cp README.md pages/README.md
+          touch pages/.nojekyll
+
+          git -C pages add index.yaml README.md .nojekyll
+          git -C pages commit -m "Release ${{ steps.chart.outputs.tag }}"
+          git -C pages push origin gh-pages
