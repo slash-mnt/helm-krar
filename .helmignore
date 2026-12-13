@@ -1,0 +1,8 @@
+.git/
+.gitignore
+.github/
+.idea/
+assets/
+*.tgz
+nohup.out
+values-test.yaml
