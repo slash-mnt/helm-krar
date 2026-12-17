@@ -1,4 +1,8 @@
 {{- range $i, $job := $.Values.jobs }}
+{{- $cronJob := deepCopy $.Values.cronJob }}
+{{- range $key, $value := $job.cronJob }}
+{{- $_ := set $cronJob $key $value }}
+{{- end }}
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -7,6 +11,12 @@ metadata:
     {{- include "krar.labels" $ | nindent 4 }}
 spec:
   schedule: {{ $job.schedule | quote }}
+  concurrencyPolicy: {{ $cronJob.concurrencyPolicy }}
+  {{- with $cronJob.startingDeadlineSeconds }}
+  startingDeadlineSeconds: {{ . }}
+  {{- end }}
+  successfulJobsHistoryLimit: {{ $cronJob.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ $cronJob.failedJobsHistoryLimit }}
   jobTemplate:
     metadata:
       {{- with $.Values.podAnnotations }}
@@ -22,6 +32,13 @@ spec:
           {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
+      backoffLimit: {{ $cronJob.backoffLimit }}
+      {{- with $cronJob.activeDeadlineSeconds }}
+      activeDeadlineSeconds: {{ . }}
+      {{- end }}
+      {{- with $cronJob.ttlSecondsAfterFinished }}
+      ttlSecondsAfterFinished: {{ . }}
+      {{- end }}
       template:
         metadata:
           labels:
@@ -38,6 +55,7 @@ spec:
             {{- toYaml . | nindent 12 }}
           {{- end }}
           serviceAccountName: {{ include "krar.serviceAccountName" $ }}-{{ $job.name }}
+          automountServiceAccountToken: true
           restartPolicy: "Never"
           {{- with $.Values.podSecurityContext }}
           securityContext:
@@ -52,6 +70,10 @@ spec:
                 {{- toYaml . | nindent 16 }}
               {{- end }}
               env:
+                - name: HOME
+                  value: /tmp
+                - name: TMPDIR
+                  value: /tmp
                 - name: KRAR_RESOURCES
                   value: {{ join "," $job.filter.resources | quote }}
                 - name: KRAR_LABEL_DOMAIN
@@ -84,19 +106,28 @@ spec:
                 {{- with $job.registry }}
                 {{- if eq .mode "authfile" }}
                 - name: KRAR_REGISTRY_AUTHFILE
-                  value: {{ .authfile }}
+                  value: {{ .authfile | quote }}
                 {{- end }}
                 {{- if eq .mode "creds" }}
                 - name: KRAR_REGISTRY_CREDS
+                  {{- if and .credsSecret .credsSecret.name }}
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ .credsSecret.name | quote }}
+                      key: {{ default "creds" .credsSecret.key | quote }}
+                  {{- else }}
                   value: {{ .creds | quote }}
+                  {{- end }}
                 {{- end }}
                 {{- if and (eq .mode "config") .configPath }}
                 - name: KRAR_DOCKER_CONFIG
                   value: {{ .configPath | quote }}
                 {{- end }}
                 {{- end }}
-              {{- if $job.extraVolumes }}
               volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+              {{- if $job.extraVolumes }}
               {{- range $j, $volume := default $job.extraVolumes list }}
                 - name: {{ $volume.name }}
                   mountPath: {{ $volume.mountPath }}
@@ -119,8 +150,13 @@ spec:
           tolerations:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- if $job.extraVolumes }}
           volumes:
+            - name: tmp
+              emptyDir:
+                {{- with $.Values.tmpVolume.sizeLimit }}
+                sizeLimit: {{ . }}
+                {{- end }}
+          {{- if $job.extraVolumes }}
           {{- range $j, $volume := default $job.extraVolumes list }}
             - name: {{ $volume.name }}
               {{- with $volume.secret }}

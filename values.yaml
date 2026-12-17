@@ -9,21 +9,46 @@ fullnameOverride: ""
 
 resources:
   requests:
-    memory: 10Mi
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
 
 podAnnotations: {}
 podLabels: {}
 
-podSecurityContext: {}
-  # fsGroup: 2000
+# The krar image runs as the "krar" user (UID 100, GID 101).
+# A numeric UID is required for runAsNonRoot to be enforced.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 100
+  runAsGroup: 101
+  seccompProfile:
+    type: RuntimeDefault
 
-securityContext: {}
-  # capabilities:
-  #   drop:
-  #   - ALL
-  # readOnlyRootFilesystem: true
-  # runAsNonRoot: true
-  # runAsUser: 1000
+securityContext:
+  allowPrivilegeEscalation: false
+  privileged: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+# Writable emptyDir mounted on /tmp (krar's working files, kubectl and skopeo caches),
+# needed because the root filesystem is read-only. HOME and TMPDIR point to it.
+tmpVolume:
+  sizeLimit: 64Mi
+
+# CronJob / Job settings, applied to every job. Each job can override them with its own `cronJob` key.
+cronJob:
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  backoffLimit: 1
+  activeDeadlineSeconds: 1800
+  ttlSecondsAfterFinished: 86400
 
 nodeSelector: {}
 tolerations: []
@@ -55,12 +80,16 @@ jobs:
         specific: []
     mode: rollout
     smartRestart: false # Ignored if mode isn't "smart".
+    cronJob: {} # Overrides the global cronJob settings for this job.
     registry:
       mode: anonymous # anonymous, authfile, creds or config
                       # refer to  for authfile mode
       authfile: "" # Complete path to the config.json authfile
       configPath: "" # Path to the directory containing a config.json file.
-      creds: ""
+      creds: "" # Inline "user:password". Prefer credsSecret, which keeps credentials out of the values.
+      credsSecret: # Existing Secret holding "user:password", used instead of creds when name is set.
+        name: ""
+        key: creds
     extraVolumes: []
     #  - name: authfile
     #    mountPath: /

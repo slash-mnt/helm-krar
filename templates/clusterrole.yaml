@@ -11,18 +11,22 @@ metadata:
     {{- toYaml . | nindent 4 }}
   {{- end }}
 rules:
-  - apiGroups: [ "", "apps" ]
+  - apiGroups: [ "apps" ]
     resources:
-      {{- toYaml (append $job.filter.resources "replicasets") | nindent 6 }}
-    verbs: [ "get", "patch", "list" ]
+      {{- toYaml $job.filter.resources | nindent 6 }}
+    verbs: [ "get", "list", "patch" ]
+  - apiGroups: [ "apps" ]
+    resources:
+      - replicasets
+    verbs: [ "get", "list" ]
   - apiGroups: [ "" ]
     resources:
       - pods
-    verbs: [ "get", "list", "head", "watch" ]
+    verbs: [ "get", "list" ]
   - apiGroups: [ "" ]
     resources:
       - events
-    verbs: [ "get", "list", "create" ]
+    verbs: [ "create" ]
 
 ---
 {{- end }}

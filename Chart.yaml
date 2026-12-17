@@ -5,7 +5,7 @@ type: application
 
 # Chart version: increment it on every change to the chart (Semantic Versioning).
 # Each new version pushed to `main` is automatically released and published.
-version: 0.2.0
+version: 0.3.0
 
 # Version of krar deployed by default.
 appVersion: "2.0.1"

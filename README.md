@@ -86,6 +86,7 @@ helm upgrade --install krar ./ --namespace krar --create-namespace
 
 | Chart version | krar version (default image tag) |
 |---------------|----------------------------------|
+| 0.3.0         | 2.0.1                            |
 | 0.2.0         | 2.0.1                            |
 
 The krar version can be overridden with `--set image.tag=<version>`.
@@ -145,6 +146,43 @@ The chart supports defining **multiple rollout jobs**, each with its own schedul
 Customization follows the **krar application documentation** (see upstream repository).
 
 For more information, please see [**`slash-mnt/awesome-oci-images/tree/main/krar`**](https://github.com/slash-mnt/awesome-oci-images/tree/main/krar).
+
+## Security
+
+The chart is hardened by default:
+
+- **Pod and container security context**: runs as the image's non-root `krar` user (UID 100 / GID 101),
+  `seccompProfile: RuntimeDefault`, no privilege escalation, all Linux capabilities dropped and a
+  read-only root filesystem. A size-limited `emptyDir` is mounted on `/tmp` (with `HOME` and `TMPDIR` pointing to it)
+  for krar's working files and the kubectl / skopeo caches. The pods comply with the
+  [`restricted` Pod Security Standard](https://kubernetes.io/docs/concepts/security/pod-security-standards/).
+- **Least-privilege RBAC**, per job: `get`/`list`/`patch` on the selected workload kinds only,
+  `get`/`list` on ReplicaSets and Pods, `create` on Events.
+  With `filter.namespaces.all: false`, permissions are granted through namespaced Roles in the listed namespaces only.
+- **Service account token** is not automounted by default on the ServiceAccounts; only the krar pods mount it.
+- **CronJob guards**: `concurrencyPolicy: Forbid`, `startingDeadlineSeconds`, `backoffLimit`, `activeDeadlineSeconds`,
+  `ttlSecondsAfterFinished` and history limits (global `cronJob` values, overridable per job with `jobs[].cronJob`),
+  plus CPU and memory requests and limits.
+- **Registry credentials** can be read from an existing Secret instead of being written in the values:
+
+```bash
+kubectl create secret generic krar-registry -n krar --from-literal=creds='user:password'
+```
+
+```yaml
+jobs:
+  - name: once-a-month
+    # ...
+    registry:
+      mode: creds
+      credsSecret:
+        name: krar-registry
+        key: creds
+```
+
+> [!WARNING]
+> With `filter.namespaces.all: true` (the default), krar can patch every Deployment, DaemonSet and StatefulSet of the
+> cluster. Prefer listing the namespaces in `filter.namespaces.specific` with `filter.namespaces.all: false`.
 
 ## Upgrading and uninstalling
 

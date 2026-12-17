@@ -15,12 +15,16 @@ metadata:
 rules:
   - apiGroups: [ "apps" ]
     resources:
-      {{- toYaml (append $job.filter.resources "replicasets") | nindent 6 }}
-    verbs: ["get", "patch", "list"]
+      {{- toYaml $job.filter.resources | nindent 6 }}
+    verbs: [ "get", "list", "patch" ]
+  - apiGroups: [ "apps" ]
+    resources:
+      - replicasets
+    verbs: [ "get", "list" ]
   - apiGroups: [ "" ]
     resources:
       - pods
-    verbs: [ "get", "list", "watch" ]
+    verbs: [ "get", "list" ]
   - apiGroups: [ "" ]
     resources:
       - events
